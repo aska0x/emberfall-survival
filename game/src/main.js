@@ -142,14 +142,9 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  // Mode screenshot: dunia diam (tidak ada update waktu) supaya hasil deterministik.
+  // Mode screenshot: dunia diam (tidak ada update waktu) supaya hasil deterministik:
+  // api tidak berkedip mengikuti jumlah frame, asap tidak muncul acak.
   if (!shotName) update(dt);
-  else {
-    // Tetap animasikan api + asap sedikit supaya screenshot hidup, tanpa ubah state permainan.
-    updateCampfires(state, 0.016);
-    for (const p of state.particles) { p.ttl -= 0.016; p.x += p.vx * 0.016; p.y += p.vy * 0.016; }
-    state.particles = state.particles.filter((p) => p.ttl > 0);
-  }
   render(ctx, state);
   requestAnimationFrame(frame);
 }
