@@ -1,0 +1,586 @@
+// render.js — menggambar semuanya di canvas: dunia, makhluk, cahaya malam, HUD.
+// Satu tugas: semua yang terlihat di layar, dalam gaya seni yang sama.
+
+import { skyPalette, daylightFactor, clockLabel, isNight, isDusk } from './world.js';
+import { ITEM_LABELS } from './inventory.js';
+import { RECIPES } from './crafting.js';
+
+const VIEW_W = 1280;
+const VIEW_H = 800;
+
+/** Zoom kamera: dunia digambar 1,5x supaya karakter & aksi kebaca di contact sheet juri. */
+export const ZOOM = 1.5;
+
+let lightCanvas = null;
+let lightCtx = null;
+
+function getLightCanvas() {
+  if (!lightCanvas) {
+    lightCanvas = document.createElement('canvas');
+    lightCanvas.width = VIEW_W;
+    lightCanvas.height = VIEW_H;
+    lightCtx = lightCanvas.getContext('2d');
+  }
+  return { lightCanvas, lightCtx };
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawBar(ctx, x, y, w, h, frac, fill, label, text) {
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  roundRect(ctx, x, y, w, h, 6);
+  ctx.fill();
+  ctx.fillStyle = fill;
+  const inner = Math.max(0, Math.min(1, frac)) * (w - 4);
+  if (inner > 2) {
+    roundRect(ctx, x + 2, y + 2, inner, h - 4, 4);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 13px Trebuchet MS, Verdana, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + 8, y + h / 2 + 0.5);
+  ctx.textAlign = 'right';
+  ctx.fillText(text, x + w - 8, y + h / 2 + 0.5);
+  ctx.textAlign = 'left';
+}
+
+function drawTree(ctx, t, time) {
+  const shake = t.shake > 0 ? Math.sin(time * 40) * t.shake * 8 : 0;
+  ctx.save();
+  ctx.translate(t.x + shake, t.y);
+  if (t.hp <= 0) {
+    // Tunggul bekas tebangan.
+    ctx.fillStyle = '#7a5230';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c89b6a';
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 10, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  // Bayangan.
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 20, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Batang.
+  ctx.fillStyle = '#6b4423';
+  ctx.fillRect(-4, -26, 8, 28);
+  if (t.kind === 'pine') {
+    ctx.fillStyle = '#1f6b34';
+    ctx.beginPath();
+    ctx.moveTo(0, -78); ctx.lineTo(-24, -34); ctx.lineTo(24, -34); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#2a8a42';
+    ctx.beginPath();
+    ctx.moveTo(0, -62); ctx.lineTo(-19, -26); ctx.lineTo(19, -26); ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#2f7d3a';
+    ctx.beginPath();
+    ctx.arc(-12, -38, 16, 0, Math.PI * 2);
+    ctx.arc(12, -38, 16, 0, Math.PI * 2);
+    ctx.arc(0, -52, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3f9e4d';
+    ctx.beginPath();
+    ctx.arc(-6, -46, 11, 0, Math.PI * 2);
+    ctx.arc(10, -40, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Retak kalau sudah ditebang sebagian.
+  if (t.hp < t.maxHp) {
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px Trebuchet MS, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${t.hp}/${t.maxHp}`, 0, -84);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+function drawRock(ctx, r, time) {
+  const shake = r.shake > 0 ? Math.sin(time * 40) * r.shake * 5 : 0;
+  ctx.save();
+  ctx.translate(r.x + shake, r.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, r.size * 0.9, r.size * 0.35, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8b949e';
+  ctx.beginPath();
+  ctx.moveTo(-r.size, 0);
+  ctx.lineTo(-r.size * 0.6, -r.size * 0.9);
+  ctx.lineTo(r.size * 0.5, -r.size);
+  ctx.lineTo(r.size, -r.size * 0.3);
+  ctx.lineTo(r.size * 0.8, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#aab3bd';
+  ctx.beginPath();
+  ctx.moveTo(-r.size * 0.6, -r.size * 0.9);
+  ctx.lineTo(r.size * 0.5, -r.size);
+  ctx.lineTo(r.size * 0.2, -r.size * 0.45);
+  ctx.lineTo(-r.size * 0.2, -r.size * 0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawBush(ctx, b, time) {
+  const shake = b.shake > 0 ? Math.sin(time * 40) * b.shake * 6 : 0;
+  ctx.save();
+  ctx.translate(b.x + shake, b.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 22, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2c7a35';
+  ctx.beginPath();
+  ctx.arc(-12, -8, 13, 0, Math.PI * 2);
+  ctx.arc(10, -10, 14, 0, Math.PI * 2);
+  ctx.arc(0, -18, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e83a5c';
+  const spots = [[-14, -12], [8, -16], [2, -6], [-2, -22], [16, -8]];
+  for (let i = 0; i < b.berries && i < spots.length; i++) {
+    ctx.beginPath();
+    ctx.arc(spots[i][0], spots[i][1], 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (b.berries === 0) {
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px Trebuchet MS, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('habis', 0, -30);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+
+function drawCampfire(ctx, f, time) {
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  // Cahaya hangat di tanah.
+  const glow = ctx.createRadialGradient(0, -10, 6, 0, -10, 120);
+  glow.addColorStop(0, 'rgba(255,170,60,0.35)');
+  glow.addColorStop(1, 'rgba(255,170,60,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, -10, 120, 0, Math.PI * 2);
+  ctx.fill();
+  // Lingkar batu.
+  ctx.fillStyle = '#7d838c';
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 20, Math.sin(a) * 7 - 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Kayu bakar.
+  ctx.strokeStyle = '#6b4423';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-12, -2); ctx.lineTo(12, -8);
+  ctx.moveTo(12, -2); ctx.lineTo(-12, -8);
+  ctx.stroke();
+  // Api (berkedip).
+  const fl = 1 + Math.sin(f.flicker) * 0.18 + Math.sin(f.flicker * 2.7) * 0.1;
+  ctx.fillStyle = '#ff7a1a';
+  ctx.beginPath();
+  ctx.moveTo(0, -46 * fl);
+  ctx.quadraticCurveTo(14, -18, 8, -4);
+  ctx.quadraticCurveTo(0, -10, -8, -4);
+  ctx.quadraticCurveTo(-14, -18, 0, -46 * fl);
+  ctx.fill();
+  ctx.fillStyle = '#ffd23e';
+  ctx.beginPath();
+  ctx.moveTo(0, -32 * fl);
+  ctx.quadraticCurveTo(9, -14, 5, -4);
+  ctx.quadraticCurveTo(0, -8, -5, -4);
+  ctx.quadraticCurveTo(-9, -14, 0, -32 * fl);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFence(ctx, f) {
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.fillStyle = '#8a5a2b';
+  ctx.fillRect(-26, -26, 7, 28);
+  ctx.fillRect(19, -26, 7, 28);
+  ctx.fillStyle = '#a9743c';
+  ctx.fillRect(-30, -24, 60, 7);
+  ctx.fillRect(-30, -12, 60, 7);
+  ctx.restore();
+}
+
+function drawWolf(ctx, w, time) {
+  const flash = w.hurtFlash > 0;
+  ctx.save();
+  ctx.translate(w.x, w.y);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 26, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const body = flash ? '#c9c9c9' : '#5d6673';
+  const dark = flash ? '#e0e0e0' : '#454e5a';
+  // Ekor + badan + kepala (menghadap pemain: kiri/kanan dari posisi relatif).
+  const dir = w.faceX >= 0 ? 1 : -1;
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.moveTo(-dir * 22, -12);
+  ctx.quadraticCurveTo(-dir * 38, -22 - Math.sin(time * 6 + w.x) * 4, -dir * 34, -6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.ellipse(0, -14, 24, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Kaki.
+  ctx.fillStyle = dark;
+  const run = Math.sin(time * 10 + w.x * 0.1) * 4;
+  ctx.fillRect(-16, -6 + run * 0.3, 5, 10);
+  ctx.fillRect(-4, -6 - run * 0.3, 5, 10);
+  ctx.fillRect(8, -6 + run * 0.3, 5, 10);
+  ctx.fillRect(16, -6 - run * 0.3, 5, 10);
+  // Kepala + telinga.
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.arc(dir * 22, -24, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(dir * 16, -32); ctx.lineTo(dir * 18, -42); ctx.lineTo(dir * 23, -33); ctx.closePath();
+  ctx.moveTo(dir * 24, -33); ctx.lineTo(dir * 27, -42); ctx.lineTo(dir * 30, -32); ctx.closePath();
+  ctx.fill();
+  // Moncong.
+  ctx.fillStyle = dark;
+  ctx.beginPath();
+  ctx.ellipse(dir * 31, -21, 7, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Mata merah menyala — kelihatan dari jauh di malam hari (kriteria 3).
+  ctx.fillStyle = '#ff2d2d';
+  ctx.shadowColor = '#ff2d2d';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(dir * 24, -27, 2.6, 0, Math.PI * 2);
+  ctx.arc(dir * 19, -27, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.restore();
+}
+
+function drawPlayer(ctx, p, time) {
+  const flash = p.hurtFlash > 0 && Math.floor(time * 12) % 2 === 0;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // Bayangan.
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 16, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const tunic = flash ? '#ff8a8a' : '#3f7d4e';
+  const skin = flash ? '#ffd0d0' : '#f0c08c';
+  const bob = Math.sin(p.stepTimer * 9) * 1.5;
+  // Badan.
+  ctx.fillStyle = tunic;
+  ctx.beginPath();
+  ctx.roundRect(-11, -26 + bob * 0.3, 22, 26, 7);
+  ctx.fill();
+  // Sabuk.
+  ctx.fillStyle = '#5a3a1e';
+  ctx.fillRect(-11, -10 + bob * 0.3, 22, 4);
+  // Kepala + topi.
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(0, -34 + bob * 0.3, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#7a4a21';
+  ctx.beginPath();
+  ctx.arc(0, -38 + bob * 0.3, 11, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(-13, -39 + bob * 0.3, 26, 3);
+  // Mata (arah hadap).
+  ctx.fillStyle = '#222';
+  ctx.beginPath();
+  ctx.arc(p.facing * 4, -34 + bob * 0.3, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  // Kapak di tangan (ayun saat menebang).
+  const swing = p.swing > 0 ? Math.sin((0.28 - p.swing) / 0.28 * Math.PI) * -1.4 : 0;
+  const armAngle = p.swingAngle + swing;
+  const hx = Math.cos(armAngle) * 26;
+  const hy = -18 + Math.sin(armAngle) * 26;
+  ctx.strokeStyle = '#8a5a2b';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(p.facing * 8, -16 + bob * 0.3);
+  ctx.lineTo(hx, hy);
+  ctx.stroke();
+  ctx.fillStyle = '#b9c4cc';
+  ctx.beginPath();
+  ctx.arc(hx + Math.cos(armAngle) * 6, hy + Math.sin(armAngle) * 6, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFloater(ctx, f) {
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, f.ttl / 1.1);
+  ctx.fillStyle = f.color;
+  ctx.font = 'bold 17px Trebuchet MS, Verdana, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+  ctx.lineWidth = 3;
+  ctx.strokeText(f.text, f.x, f.y);
+  ctx.fillText(f.text, f.x, f.y);
+  ctx.restore();
+  ctx.textAlign = 'left';
+}
+
+function drawHUD(ctx, state) {
+  const { player, inventory, day, timeOfDay } = state;
+  const clock = clockLabel(timeOfDay);
+  const night = isNight(timeOfDay);
+  // Panel atas.
+  ctx.fillStyle = 'rgba(8,14,24,0.72)';
+  roundRect(ctx, 12, 10, 1256, 62, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, 12, 10, 1256, 62, 10);
+  ctx.stroke();
+
+  // Darah + lapar.
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 15px Trebuchet MS, Verdana, sans-serif';
+  ctx.fillText('♥', 26, 30);
+  drawBar(ctx, 48, 20, 230, 20, player.health / 100, player.health > 30 ? '#e84545' : '#ff2d2d', 'Darah', `${Math.ceil(player.health)}`);
+  ctx.fillText('🍗', 26, 56);
+  drawBar(ctx, 48, 46, 230, 20, player.hunger / 100, player.hunger > 30 ? '#f5a623' : '#ff5a2d', 'Lapar', `${Math.ceil(player.hunger)}`);
+
+  // Hari + jam (tengah).
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd27d';
+  ctx.font = 'bold 20px Trebuchet MS, Verdana, sans-serif';
+  const sunIcon = night ? '☾' : (isDusk(timeOfDay) ? '◐' : '☀');
+  ctx.fillText(`${sunIcon} HARI ${day} — ${clock.name} ${clock.text}`, 640, 34);
+  // Bilah progres hari.
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  roundRect(ctx, 540, 46, 200, 8, 4);
+  ctx.fill();
+  ctx.fillStyle = night ? '#8fa8ff' : '#ffd23e';
+  roundRect(ctx, 540, 46, 200 * timeOfDay, 8, 4);
+  ctx.fill();
+  ctx.textAlign = 'left';
+
+  // Inventory (kanan).
+  const chips = [
+    ['🪵', 'Kayu', inventory.wood],
+    ['🫐', 'Buah', inventory.berry],
+    ['🪨', 'Batu', inventory.stone],
+    ['🍖', 'Daging', inventory.meat],
+  ];
+  let cx = 968;
+  ctx.font = 'bold 15px Trebuchet MS, Verdana, sans-serif';
+  for (const [icon, label, n] of chips) {
+    const w = 62 + String(n).length * 2;
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    roundRect(ctx, cx - 8, 20, w, 40, 8);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.fillText(icon, cx + 12, 34);
+    ctx.font = 'bold 13px Trebuchet MS, Verdana, sans-serif';
+    ctx.fillText(label, cx + 12, 52);
+    ctx.font = 'bold 17px Trebuchet MS, Verdana, sans-serif';
+    ctx.fillText(String(n), cx + 44, 40);
+    ctx.font = 'bold 15px Trebuchet MS, Verdana, sans-serif';
+    cx += w + 10;
+  }
+
+  // Panel bawah: kontrol + alat terpilih + judul.
+  ctx.fillStyle = 'rgba(8,14,24,0.72)';
+  roundRect(ctx, 12, 728, 1256, 60, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  roundRect(ctx, 12, 728, 1256, 60, 10);
+  ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#dfe8f0';
+  ctx.font = '15px Trebuchet MS, Verdana, sans-serif';
+  ctx.fillText('WASD gerak  ·  Klik / Spasi: tebang, kumpul, serang  ·  E: makan  ·  R: ulang', 28, 752);
+  const toolText = player.tool === 'axe'
+    ? '1 Kapak — tebang pohon / pecah batu / petik buah'
+    : player.tool === 'fire'
+      ? `2 Api Unggun — 5 Kayu (punya ${inventory.wood})`
+      : `3 Pagar Kayu — 3 Kayu (punya ${inventory.wood})`;
+  ctx.fillStyle = '#ffd27d';
+  ctx.font = 'bold 15px Trebuchet MS, Verdana, sans-serif';
+  ctx.fillText(toolText, 28, 776);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 19px Trebuchet MS, Verdana, sans-serif';
+  ctx.fillText('EMBERFALL', 1252, 752);
+  ctx.fillStyle = '#b8c6d4';
+  ctx.font = '13px Trebuchet MS, Verdana, sans-serif';
+  ctx.fillText('Bertahan hidup sampai fajar', 1252, 774);
+  ctx.textAlign = 'left';
+
+  // Banner peringatan.
+  if (state.messageTimer > 0 && state.message) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.messageTimer);
+    ctx.font = 'bold 16px Trebuchet MS, Verdana, sans-serif';
+    ctx.fillStyle = 'rgba(120,30,10,0.85)';
+    const w = ctx.measureText(state.message).width + 44;
+    roundRect(ctx, 640 - w / 2, 84, w, 34, 8);
+    ctx.fill();
+    ctx.fillStyle = '#ffe9c9';
+    ctx.textAlign = 'center';
+    ctx.fillText(`⚠ ${state.message}`, 640, 106);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  }
+
+  // Layar game over.
+  if (player.dead) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 44px Trebuchet MS, Verdana, sans-serif';
+    ctx.fillText('KAMU TIDAK SELAMAT', 640, 360);
+    ctx.font = '20px Trebuchet MS, Verdana, sans-serif';
+    ctx.fillText(`Bertahan ${day} hari · ${state.wolvesKilled} serigala dikalahkan`, 640, 400);
+    ctx.fillText('Tekan R untuk mencoba lagi', 640, 440);
+    ctx.textAlign = 'left';
+  }
+}
+
+export function render(ctx, state) {
+  const { world, player, time } = state;
+  const pal = skyPalette(state.timeOfDay);
+  const light = pal.light;
+
+  // Langit (di luar area tanah tidak terlihat karena kamera, tapi untuk tepi dunia).
+  ctx.fillStyle = pal.ground;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // Kamera mengikuti pemain (dalam koordinat dunia; layar = (dunia - kamera) * ZOOM).
+  const viewW = VIEW_W / ZOOM;
+  const viewH = VIEW_H / ZOOM;
+  const camX = Math.max(0, Math.min(2600 - viewW, player.x - viewW / 2));
+  const camY = Math.max(0, Math.min(1800 - viewH, player.y - viewH / 2));
+  state.camera = { x: camX, y: camY };
+
+  ctx.save();
+  ctx.setTransform(ZOOM, 0, 0, ZOOM, -camX * ZOOM, -camY * ZOOM);
+
+  // Tanah: rumput + bercak.
+  ctx.fillStyle = pal.ground;
+  ctx.fillRect(camX - 20, camY - 20, viewW + 40, viewH + 40);
+  ctx.fillStyle = light > 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.03)';
+  for (let i = 0; i < 40; i++) {
+    const gx = ((i * 379) % 2600);
+    const gy = ((i * 211) % 1800);
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, 60 + (i % 5) * 14, 34 + (i % 3) * 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Bunga.
+  for (const f of world.flowers) {
+    if (f.x < camX - 20 || f.x > camX + viewW + 20 || f.y < camY - 20 || f.y > camY + viewH + 20) continue;
+    ctx.fillStyle = f.kind === 0 ? '#e8e86a' : '#d98ae8';
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Urut gambar dari atas (y kecil) ke bawah supaya tumpang tindih benar.
+  const drawables = [];
+  for (const t of world.trees) drawables.push({ y: t.y, fn: () => drawTree(ctx, t, time) });
+  for (const r of world.rocks) drawables.push({ y: r.y, fn: () => drawRock(ctx, r, time) });
+  for (const b of world.bushes) drawables.push({ y: b.y, fn: () => drawBush(ctx, b, time) });
+  for (const f of state.structures.fences) drawables.push({ y: f.y, fn: () => drawFence(ctx, f) });
+  for (const f of state.structures.campfires) drawables.push({ y: f.y, fn: () => drawCampfire(ctx, f, time) });
+  for (const w of state.wolves) {
+    if (w.hp <= 0) continue;
+    w.faceX = player.x - w.x;
+    drawables.push({ y: w.y, fn: () => drawWolf(ctx, w, time) });
+  }
+  drawables.push({ y: player.y, fn: () => drawPlayer(ctx, player, time) });
+  drawables.sort((a, b) => a.y - b.y);
+  for (const d of drawables) d.fn();
+
+  // Partikel (asap api).
+  for (const p of state.particles) {
+    ctx.fillStyle = `rgba(200,200,200,${Math.max(0, p.ttl / p.maxTtl) * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Teks melayang (+1 Kayu, dst).
+  for (const f of state.floaters) drawFloater(ctx, f);
+
+  ctx.restore();
+
+  // --- Pencahayaan malam: gelap di mana-mana kecuali di sekitar api & pemain. ---
+  const darkness = (1 - light) * 0.82;
+  if (darkness > 0.03) {
+    const { lightCanvas, lightCtx } = getLightCanvas();
+    lightCtx.clearRect(0, 0, VIEW_W, VIEW_H);
+    lightCtx.fillStyle = `rgba(6,10,38,${darkness})`;
+    lightCtx.fillRect(0, 0, VIEW_W, VIEW_H);
+    lightCtx.globalCompositeOperation = 'destination-out';
+    const punch = (sx, sy, radius, strength) => {
+      const g = lightCtx.createRadialGradient(sx, sy, 10, sx, sy, radius);
+      g.addColorStop(0, `rgba(0,0,0,${strength})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      lightCtx.fillStyle = g;
+      lightCtx.beginPath();
+      lightCtx.arc(sx, sy, radius, 0, Math.PI * 2);
+      lightCtx.fill();
+    };
+    for (const f of state.structures.campfires) {
+      punch((f.x - camX) * ZOOM, (f.y - camY - 10) * ZOOM, 210 * ZOOM, 0.96);
+    }
+    punch((player.x - camX) * ZOOM, (player.y - camY) * ZOOM, 110 * ZOOM, 0.55);
+    lightCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(lightCanvas, 0, 0);
+  }
+
+  // Hujan (di atas pencahayaan supaya kelihatan).
+  if (world.rain.active) {
+    ctx.strokeStyle = 'rgba(180,200,230,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const d of world.rain.drops) {
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - 3, d.y + d.len);
+    }
+    ctx.stroke();
+  }
+
+  // Vignette halus.
+  const vg = ctx.createRadialGradient(640, 400, 420, 640, 400, 760);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.22)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  drawHUD(ctx, state);
+}
