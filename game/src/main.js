@@ -4,7 +4,7 @@
 import { createWorld, updateRain, DAY_LENGTH, mulberry32, isDusk, isNight } from './world.js';
 import { createPlayer, updatePlayer, useTool, tryEat, nearFire } from './player.js';
 import { updateWolves } from './creatures.js';
-import { createStructures, buildCampfire, buildFence, updateCampfires, RECIPES } from './crafting.js';
+import { createStructures, buildCampfire, buildFence, buildTent, updateCampfires, RECIPES } from './crafting.js';
 import { createInventory } from './inventory.js';
 import { createInput, isDown, consumePress, endFrame } from './input.js';
 import { render, ZOOM } from './render.js';
@@ -37,6 +37,7 @@ const state = {
   messageTimer: shotName ? 0 : 6,
   spawnTimer: 3,
   wolvesKilled: 0,
+  craftingOpen: false, // menu bangun (tombol C)
   audio: createAudio(),
   camera: { x: 0, y: 0 },
   warnedDusk: false,
@@ -66,6 +67,7 @@ function restart() {
     messageTimer: 4,
     spawnTimer: 3,
     wolvesKilled: 0,
+    craftingOpen: false,
     warnedDusk: false,
     warnedNight: false,
   };
@@ -120,12 +122,15 @@ function update(dt) {
   if (consumePress(input, '1')) state.player.tool = 'axe';
   if (consumePress(input, '2')) state.player.tool = 'fire';
   if (consumePress(input, '3')) state.player.tool = 'fence';
+  if (consumePress(input, '4')) state.player.tool = 'tent';
+  if (consumePress(input, 'c')) state.craftingOpen = !state.craftingOpen;
   if (consumePress(input, 'e')) tryEat(state);
   if (consumePress(input, 'r') && state.player.dead) restart();
   if (consumePress(input, ' ') || input.clicked) {
     unlockAudio(state.audio);
     if (state.player.tool === 'fire') buildCampfire(state);
     else if (state.player.tool === 'fence') buildFence(state);
+    else if (state.player.tool === 'tent') buildTent(state);
     else if (input.clicked) useTool(state, state.camera.x + input.mouse.x / ZOOM, state.camera.y + input.mouse.y / ZOOM);
     else useTool(state, state.player.x + state.player.facing * 60, state.player.y);
   }

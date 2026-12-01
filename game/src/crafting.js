@@ -9,10 +9,11 @@ import { addFloater } from './player.js';
 export const RECIPES = {
   campfire: { name: 'Api Unggun', cost: { wood: 5 }, key: '2', light: 175 },
   fence: { name: 'Pagar Kayu', cost: { wood: 3 }, key: '3' },
+  tent: { name: 'Tenda', cost: { wood: 8 }, key: '4' },
 };
 
 export function createStructures() {
-  return { campfires: [], fences: [] };
+  return { campfires: [], fences: [], tents: [] };
 }
 
 /** Bangun api unggun di depan pemain (cahaya = aman dari serigala). */
@@ -45,6 +46,24 @@ export function buildFence(state) {
   const y = player.y + 10;
   state.structures.fences.push({ x, y, horizontal: player.facing !== 0 });
   addFloater(state, x, y - 34, 'Pagar dibangun!', '#d8a35f');
+  playBuild(state.audio);
+  return true;
+}
+
+/** Bangun tenda di depan pemain (tempat istirahat — pulih dekat api). */
+export function buildTent(state) {
+  const { player, inventory } = state;
+  if (!spendItems(inventory, RECIPES.tent.cost)) {
+    state.message = 'Butuh 8 Kayu untuk tenda — tebang pohon dulu!';
+    state.messageTimer = 2;
+    return false;
+  }
+  const x = player.x + player.facing * 56;
+  const y = player.y + 30;
+  state.structures.tents.push({ x, y });
+  addFloater(state, x, y - 52, 'Tenda berdiri!', '#e08a3e');
+  state.message = 'Tenda berdiri — kemahmu makin lengkap.';
+  state.messageTimer = 2.5;
   playBuild(state.audio);
   return true;
 }

@@ -15,7 +15,7 @@ export function createPlayer(x, y) {
     facing: 1, // 1 kanan, -1 kiri
     health: 100,
     hunger: 100,
-    tool: 'axe', // axe | fire | fence
+    tool: 'axe', // axe | fire | fence | tent
     swing: 0, // timer animasi ayun kapak (detik)
     swingAngle: 0,
     hurtFlash: 0,
