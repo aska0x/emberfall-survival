@@ -329,7 +329,7 @@ function drawWolf(ctx, w, time) {
   ctx.beginPath();
   ctx.ellipse(0, 2, 26, 8, 0, 0, Math.PI * 2);
   ctx.fill();
-  const body = flash ? '#c9c9c9' : '#6e7887';
+  const body = flash ? '#c9c9c9' : '#5f6875';
   const dark = flash ? '#e0e0e0' : '#4e5866';
   const rim = flash ? '#ffffff' : '#a7b4c6';
   // Ekor + badan + kepala (menghadap pemain: kiri/kanan dari posisi relatif).
@@ -351,7 +351,7 @@ function drawWolf(ctx, w, time) {
   ctx.beginPath();
   ctx.ellipse(0, -14, 24, 13, 0, Math.PI * 1.05, Math.PI * 1.95);
   ctx.stroke();
-  ctx.fillStyle = '#828da0';
+  ctx.fillStyle = '#767f8d';
   ctx.beginPath();
   ctx.ellipse(0, -8, 16, 6, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -785,56 +785,68 @@ export function render(ctx, state) {
   }
 
   // Serigala DI ATAS gelap malam — siluet badan digambar ulang supaya hewan
-  // kebaca di ukuran kecil, bukan gumpalan gelap (K1/K3). Digambar setelah
-  // overlay gelap; mata merah digambar lagi sesudahnya (bagian di bawah).
+  // kebaca sebagai SERIGALA (bukan domba!) di ukuran kecil: badan gelap
+  // memanjang, moncong lancip, telinga tegak, ekor lebat terangkat (K1/K3).
+  // Mata merah digambar lagi sesudahnya (bagian di bawah).
   if (darkness > 0.03 && state.wolves.length > 0) {
     for (const w of state.wolves) {
       if (w.hp <= 0) continue;
       const dir = w.faceX >= 0 ? 1 : -1;
       const sx = (w.x - camX) * ZOOM;
       const sy = (w.y - camY) * ZOOM;
-      // Ekor.
-      ctx.fillStyle = '#4e5866';
+      // Ekor lebat terangkat.
+      ctx.fillStyle = '#333a44';
       ctx.beginPath();
-      ctx.moveTo(sx - dir * 42, sy - 18);
-      ctx.quadraticCurveTo(sx - dir * 72, sy - 33, sx - dir * 65, sy - 9);
+      ctx.moveTo(sx - dir * 44, sy - 22);
+      ctx.quadraticCurveTo(sx - dir * 78, sy - 48, sx - dir * 70, sy - 14);
+      ctx.quadraticCurveTo(sx - dir * 58, sy - 12, sx - dir * 46, sy - 14);
       ctx.closePath();
       ctx.fill();
-      // Badan (abu-biru, kontras dengan tanah malam yang gelap).
-      ctx.fillStyle = '#6e7887';
+      // Badan memanjang (lebih panjang dari tinggi — bukan bulat seperti domba).
+      ctx.fillStyle = '#454e5b';
       ctx.beginPath();
-      ctx.ellipse(sx, sy - 27, 46, 25, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy - 27, 50, 21, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Perut lebih terang.
-      ctx.fillStyle = '#828da0';
+      // Punggung lebih gelap + garis punggung.
+      ctx.fillStyle = '#2f3640';
       ctx.beginPath();
-      ctx.ellipse(sx, sy - 15, 31, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy - 34, 46, 12, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      // Perut sedikit lebih terang.
+      ctx.fillStyle = '#5a6472';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 14, 32, 10, 0, 0, Math.PI * 2);
       ctx.fill();
       // Rim light tipis di punggung.
-      ctx.strokeStyle = 'rgba(167,180,198,0.55)';
+      ctx.strokeStyle = 'rgba(167,180,198,0.45)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(sx, sy - 27, 46, 25, 0, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.ellipse(sx, sy - 27, 50, 21, 0, Math.PI * 1.05, Math.PI * 1.95);
       ctx.stroke();
-      // Kepala + telinga.
-      ctx.fillStyle = '#6e7887';
+      // Kepala + telinga tegak lancip.
+      ctx.fillStyle = '#454e5b';
       ctx.beginPath();
-      ctx.arc(sx + dir * 42, sy - 46, 21, 0, Math.PI * 2);
+      ctx.arc(sx + dir * 46, sy - 44, 18, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(sx + dir * 30, sy - 61); ctx.lineTo(sx + dir * 34, sy - 79); ctx.lineTo(sx + dir * 43, sy - 63); ctx.closePath();
-      ctx.moveTo(sx + dir * 45, sy - 62); ctx.lineTo(sx + dir * 50, sy - 79); ctx.lineTo(sx + dir * 56, sy - 60); ctx.closePath();
+      ctx.moveTo(sx + dir * 34, sy - 56); ctx.lineTo(sx + dir * 38, sy - 80); ctx.lineTo(sx + dir * 48, sy - 58); ctx.closePath();
+      ctx.moveTo(sx + dir * 50, sy - 58); ctx.lineTo(sx + dir * 56, sy - 80); ctx.lineTo(sx + dir * 62, sy - 56); ctx.closePath();
       ctx.fill();
-      // Moncong.
-      ctx.fillStyle = '#4e5866';
+      // Moncong lancip ke depan + hidung hitam (ciri serigala, bukan domba).
+      ctx.fillStyle = '#333a44';
       ctx.beginPath();
-      ctx.ellipse(sx + dir * 59, sy - 40, 13, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx + dir * 64, sy - 38, 14, 8, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Kaki.
-      ctx.fillRect(sx - 30, sy - 9, 9, 15);
-      ctx.fillRect(sx - 8, sy - 9, 9, 15);
-      ctx.fillRect(sx + 14, sy - 9, 9, 15);
-      ctx.fillRect(sx + 30, sy - 9, 9, 15);
+      ctx.fillStyle = '#14181d';
+      ctx.beginPath();
+      ctx.arc(sx + dir * 76, sy - 40, 4, 0, Math.PI * 2);
+      ctx.fill();
+      // Kaki gelap.
+      ctx.fillStyle = '#333a44';
+      ctx.fillRect(sx - 34, sy - 10, 8, 16);
+      ctx.fillRect(sx - 10, sy - 10, 8, 16);
+      ctx.fillRect(sx + 12, sy - 10, 8, 16);
+      ctx.fillRect(sx + 34, sy - 10, 8, 16);
     }
   }
 
