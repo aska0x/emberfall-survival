@@ -13,7 +13,7 @@ export const RECIPES = {
 };
 
 export function createStructures() {
-  return { campfires: [], fences: [], tents: [] };
+  return { campfires: [], fences: [], tents: [], woodpiles: [] };
 }
 
 /** Bangun api unggun di depan pemain (cahaya = aman dari serigala). */

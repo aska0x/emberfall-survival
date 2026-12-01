@@ -21,15 +21,25 @@ function campAt(state, cx, cy) {
     });
   }
   state.structures.tents.push({ x: cx - 185, y: cy + 155 });
+  // Tumpukan kayu di dalam pagar — struktur kecil keempat, bukti kumpul (K2).
+  state.structures.woodpiles.push({ x: cx + 175, y: cy + 130 });
+  // Asap api naik (mode shot membeku, jadi asap dipasang statis di sini).
+  for (let i = 0; i < 5; i++) {
+    state.particles.push({
+      kind: 'smoke', x: cx + (i - 2) * 6, y: cy - 40 - i * 18,
+      vx: 0, vy: 0, ttl: 1.6 - i * 0.15, maxTtl: 1.6, size: 5 + i * 2,
+    });
+  }
 }
 
 function wolvesAround(state, cx, cy) {
   // 3 serigala BESAR di tepi lingkaran cahaya api — harus kebaca di contact
   // sheet kecil. Satu ekor menempel pagar (menyerang), dua mengintai di tepi cahaya.
+  // SEMUA serigala utuh di dalam frame (jauh dari HUD atas + tepi layar).
   const spots = [
-    [cx - 208, cy - 42], // kiri, di tepi cahaya
-    [cx + 212, cy + 58], // kanan, di tepi cahaya
-    [cx + 122, cy + 128], // bawah-kanan, menempel pagar ring
+    [cx - 250, cy + 20], // kiri, di tepi cahaya
+    [cx + 230, cy + 40], // kanan, di tepi cahaya
+    [cx + 100, cy + 140], // bawah-kanan, menempel pagar ring
   ];
   for (const [x, y] of spots) {
     const w = createWolf(x, y);
@@ -38,7 +48,17 @@ function wolvesAround(state, cx, cy) {
   }
 }
 
-/** Terapkan preset shot ke state yang sudah dibuat. */
+/** Isi ruang kosong di paruh bawah frame kemah (senja) — semak, batu, bunga. */
+function fillLowerCamp(state) {
+  const { world } = state;
+  world.bushes.push({ x: 1060, y: 1120, berries: 3, maxBerries: 3, shake: 0 });
+  world.bushes.push({ x: 1560, y: 1140, berries: 3, maxBerries: 3, shake: 0 });
+  world.rocks.push({ x: 900, y: 1100, hp: 2, maxHp: 2, shake: 0, size: 20 });
+  const spots = [[980, 1180], [1180, 1160], [1380, 1180], [1620, 1080], [860, 1180], [1500, 1200]];
+  for (let i = 0; i < spots.length; i++) {
+    world.flowers.push({ x: spots[i][0], y: spots[i][1], kind: i % 2 });
+  }
+}
 export function applyShotPreset(state, shot) {
   const { player, world } = state;
   // Cari pohon utuh terdekat dari tengah untuk adegan menebang.
@@ -79,6 +99,24 @@ export function applyShotPreset(state, shot) {
     world.bushes.push({ x: player.x - 240, y: player.y - 60, berries: 3, maxBerries: 3, shake: 0 });
     world.rocks.push({ x: player.x - 200, y: player.y - 170, hp: 2, maxHp: 2, shake: 0, size: 22 });
     world.rocks.push({ x: player.x + 300, y: player.y + 120, hp: 2, maxHp: 2, shake: 0, size: 18 });
+    // Isi ruang kosong paruh bawah frame — semak, batu, bunga.
+    world.bushes.push({ x: player.x - 150, y: player.y + 200, berries: 3, maxBerries: 3, shake: 0 });
+    world.bushes.push({ x: player.x + 210, y: player.y + 190, berries: 3, maxBerries: 3, shake: 0 });
+    world.rocks.push({ x: player.x - 280, y: player.y + 170, hp: 2, maxHp: 2, shake: 0, size: 20 });
+    world.rocks.push({ x: player.x + 320, y: player.y + 150, hp: 2, maxHp: 2, shake: 0, size: 16 });
+    const flowerSpots = [[-320, 130], [-120, 170], [40, 150], [260, 180], [-240, 200], [140, 210], [340, 110], [-60, 130]];
+    for (let i = 0; i < flowerSpots.length; i++) {
+      world.flowers.push({ x: player.x + flowerSpots[i][0], y: player.y + flowerSpots[i][1], kind: i % 2 });
+    }
+    // Hint sisi "bangun" di cover: tenda kecil + api unggun di latar jauh (kanan atas).
+    state.structures.tents.push({ x: player.x + 300, y: player.y - 140 });
+    state.structures.campfires.push({ x: player.x + 240, y: player.y - 100, flicker: 2.5, smokeTimer: 0.2 });
+    for (let i = 0; i < 4; i++) {
+      state.particles.push({
+        kind: 'smoke', x: player.x + 240 + (i - 2) * 5, y: player.y - 140 - i * 16,
+        vx: 0, vy: 0, ttl: 1.6 - i * 0.15, maxTtl: 1.6, size: 5 + i * 2,
+      });
+    }
     world.rain.active = false;
     state.message = '';
     state.messageTimer = 0;
@@ -99,12 +137,9 @@ export function applyShotPreset(state, shot) {
     player.y = 972;
     player.facing = 1;
     wolvesAround(state, 1300, 900);
-    // Hujan dikurangi (36 tetes, bukan 90) supaya tidak menutupi serigala.
-    world.rain.active = true;
+    // Hujan DIMATIKAN di shot malam — hujan menutupi serigala (K1/K3).
+    world.rain.active = false;
     world.rain.drops = [];
-    for (let i = 0; i < 36; i++) {
-      world.rain.drops.push({ x: state.rand() * 1280, y: state.rand() * 800, speed: 520 + state.rand() * 260, len: 10 + state.rand() * 12 });
-    }
     state.message = 'Serigala mendekat! Dekat api unggun = aman.';
     state.messageTimer = 999;
   } else if (shot === 'build') {
@@ -123,10 +158,11 @@ export function applyShotPreset(state, shot) {
     // Satu pohon ditebang di dekat camp sebagai bukti mengumpulkan.
     const near = world.trees.find((t) => t.hp > 0 && Math.hypot(t.x - 1150, t.y - 820) < 260);
     if (near) near.hp = 0;
-    // Satu serigala mengintai dari tepi kiri — ancaman tetap ada di shot bangun.
-    const w = createWolf(950, 800);
-    w.faceX = 1300 - 950;
+    // Satu serigala mengintai — utuh di dalam frame, jauh dari HUD atas (K1).
+    const w = createWolf(1010, 860);
+    w.faceX = 1300 - 1010;
     state.wolves.push(w);
+    fillLowerCamp(state);
     world.rain.active = false;
     state.message = 'Kemah siap — api menyala, pagar terpasang.';
     state.messageTimer = 999;
@@ -145,9 +181,11 @@ export function applyShotPreset(state, shot) {
     campAt(state, 1300, 900);
     const near = world.trees.find((t) => t.hp > 0 && Math.hypot(t.x - 1150, t.y - 820) < 260);
     if (near) near.hp = 0;
-    const w = createWolf(950, 800);
-    w.faceX = 1300 - 950;
+    // Serigala mengintai di kanan — utuh di dalam frame, tidak tertutup menu (K1).
+    const w = createWolf(1560, 850);
+    w.faceX = 1300 - 1560;
     state.wolves.push(w);
+    fillLowerCamp(state);
     world.rain.active = false;
     state.craftingOpen = true; // menu bangun terbuka
     state.message = 'Pilih yang mau dibangun — kayu tidak cukup untuk semuanya.';
